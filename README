@@ -1,0 +1,252 @@
+==================================================
+Aleks T. Mitkov  
+Portfolio Project #2 
+RetentionIQ Scalable Churn Prediction System (End-to-End ML + MLOps + Deployment)
+February 21, 2026  
+==================================================
+
+Overview
+---------------------
+
+This project implements a production-style end-to-end churn prediction system with:
+
+i. Synthetic monthly data drift simulation via a 'Monthly-Data Drift Simulator'
+
+ii. Automated model retraining
+
+iii. Artifact versioning
+
+iv. FastAPI inference service
+
+v. Real-Time monitoring dashboard (RetentionIQ) based on FastAPI inference service implemented using Streamlit
+
+vi. Dockerized multi-service deployment
+
+vii. EC2 cloud deployment setup
+
+The goal is to simulate a real-world system lifecycle using ML tools.
+
+The dataset used is the publicly available Telco Customer Churn dataset.
+
+
+System Architecture
+---------------------
+Raw Telco Dataset
+
+Monthly Drift Simulator
+
+Master Training Dataset
+
+Training Pipeline
+
+Model Artifacts
+
+FastAPI Inference Service
+
+Streamlit Monitoring Dashboard
+
+
+Project Structure 
+---------------------
+churn-prediction-project/
+├── airflow
+│   ├── config
+│   ├── dags
+│   │   ├── __pycache__
+│   │   └── churn_training_dag.py
+│   ├── docker-compose.yaml
+│   ├── logs
+│   │   ├── dag_id=churn_training_pipeline
+│   │   ├── dag_processor_manager
+│   │   └── scheduler
+│   └── plugins
+├── conda.yaml
+├── dashboard
+│   └── app_dashboard.py
+├── data
+│   ├── raw
+│   │   └── WA_Fn-UseC_-Telco-Customer-Churn.csv
+│   └── simulated
+│       ├── master_train.csv
+│       └── new_2026_03.csv
+├── docker-compose.yml
+├── Dockerfile.api
+├── Dockerfile.dashboard
+├── documentation
+├── models
+│   ├── baseline_stats_2026_03.json
+│   ├── baseline_stats_latest.json
+│   ├── churn_model_2026_03.pkl
+│   ├── churn_model_latest.pkl
+│   ├── feature_columns_2026_03.pkl
+│   └── feature_columns_latest.pkl
+├── README
+├── requirements.txt
+└── src
+    ├── __init__.py
+    ├── __pycache__
+    │   ├── __init__.cpython-312.pyc
+    │   ├── app.cpython-312.pyc
+    │   ├── clean_data.cpython-312.pyc
+    │   ├── ingest_data.cpython-312.pyc
+    │   ├── preprocess.cpython-312.pyc
+    │   ├── run_pipeline.cpython-312.pyc
+    │   ├── simulate_new_data.cpython-312.pyc
+    │   └── train_model.cpython-312.pyc
+    ├── api
+    │   ├── __pycache__
+    │   └── utils
+    ├── app.py
+    ├── clean_data.py
+    ├── ingest_data.py
+    ├── preprocess.py
+    ├── run_pipeline.py
+    ├── simulate_new_data.py
+    ├── training
+    │   ├── __init__.py
+    │   ├── __pycache__
+    │   └── train_model.py
+    └── utils
+        ├── __pycache__
+        └── logging_config.py
+
+
+Core Components
+---------------------
+
+i. Data Drift Simulator  
+File: simulate_new_data.py
+
+- Simulates real-world production drift by:
+- Sampling new customers from historical distribution
+- Applying feature shifts:
+        - MonthlyCharges shift
+        - Tenure bias toward newer customers
+- Injecting label noise
+- Appending to master training dataset
+
+The goal of this component is to generate realistic shifts often seen in real-world conditions. This is especially relevant for this project as the ML model is retrained every month to adapt to evolving customer behavior, simulate production-level data drift, and evaluate how performance metrics change under non-stationary data distributions.
+
+
+ii. Training Pipeline  
+File: train_model.py
+
+- Data ingestion
+- Cleaning
+- Feature Engineering
+- Train/test split
+- Logistic Regression training
+
+Model Choice:
+
+A regularized logistic regression classifier is used as a strong, interpretable baseline that performs well when relationships are approximately linear in feature space and when probability outputs are desired for thresholding and monitoring. As the dataset grows and the pipeline introduces simulated stochastic noise, more flexible classifiers (e.g., Random Forest, XGBoost, or implementing a small neural network) can be evaluated by swapping the estimator in the script while keeping the same training interface and artifact outputs.
+
+Artifacts produced:
+
+- Versioned model file (e.g., tagged by run date / month)
+- Baseline statistics (feature distributions + label rate for drift monitoring)
+- “latest” pointers (symlink-style file or copied “latest” artifacts used by the API for consistent deployment)
+
+
+iii. Orchestration  
+File: run_pipeline.py
+
+Runs components i. and ii. sequentially.
+
+
+iv. FastAPI Inference Service  
+File: app.py
+
+The core inference service powering RetentionIQ. Makes churn predictions based on user input. Drift detection using z-score comparison against baseline training statistics.
+
+
+v. Monitoring Dashboard  
+File: dashboard/app_dashboard.py
+
+Provides a user-friendly way to interact with the API. Model metadata display. Engages with FastAPI inference service by taking in information provided by user in input form. Drift alert visualization.
+
+
+Deployment 
+---------------------
+docker compose up --build
+
+i. Dashboard: http://localhost:8501  
+ii. API Docs: http://localhost:8000/docs  
+
+
+AWS EC2 Deployment
+---------------------
+
+Deployed on an Amazon Linux 2023 EC2 instance using Docker Compose.
+
+Instance Configuration:
+- AMI: Amazon Linux 2023
+- Instance Type: t3.small
+- Security Group:
+    - SSH (22) restricted to personal IP
+    - Custom TCP (8501) for dashboard access
+    - API port (8000) not publicly exposed (internal container network only)
+
+Deployment Steps:
+
+i. SSH into instance:
+   ssh -i <key.pem> ec2-user@<EC2_PUBLIC_IP>
+
+ii. Install Docker + Compose:
+   sudo dnf update -y
+   sudo dnf install -y docker git docker-compose-plugin
+   sudo systemctl enable --now docker
+   sudo usermod -aG docker ec2-user
+   newgrp docker
+
+iii. Clone repository:
+   git clone <repository_url>
+   cd churn-prediction-project
+
+iv. Generate model artifacts:
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   python -m src.run_pipeline --date 2026-03-01
+   deactivate
+
+v. Launch services:
+   docker compose up -d --build
+
+vi. Verify containers:
+   docker compose ps
+
+Dashboard accessible via:
+http://<EC2_PUBLIC_IP>:8501
+
+
+Technologies Used
+---------------------
+i. Python  
+    - Scikit-learn  
+    - FastAPI  
+    - Streamlit  
+
+ii. Docker  
+
+iii. AWS  
+    - EC2  
+
+
+Engineering Highlights
+---------------------
+i. Simulated production data drift  
+ii. Automated monthly retraining pipeline  
+iii. Versioned model artifacts  
+iv. Drift detection at inference time  
+v. Multi-container deployment architecture  
+vi. Environment-based API configuration  
+vii. Structured logging across services  
+
+
+Personal Notes
+---------------------
+i. This project is intended for educational and portfolio purposes.  
+ii. Dataset is publicly available for reproduction and not proprietary.  
+iii. Designed to simulate production ML workflows rather than optimize model performance.  
+    - Optimization performance to follow in a future project based on the same dataset where classical and neural network classifiers will be compared.

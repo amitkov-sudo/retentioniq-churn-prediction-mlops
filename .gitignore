@@ -1,0 +1,30 @@
+# Secrets
+.env
+secrets/
+keys/
+config.yaml
+
+# Models
+models/
+
+# Data
+data/
+
+# Python
+__pycache__/
+*.pyc
+
+# Mac
+.DS_Store
+
+# Airflow runtime
+airflow/logs/
+airflow/plugins/__pycache__/
+airflow/__pycache__/
+
+# General logs
+*.log
+
+# Python caches
+__pycache__/
+*.pyc
